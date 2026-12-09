@@ -15,6 +15,9 @@
  */
 package com.android.quickstep;
 
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+import static android.view.Display.DEFAULT_DISPLAY;
+
 import static com.android.app.animation.Interpolators.EXAGGERATED_EASE;
 import static com.android.app.animation.Interpolators.LINEAR;
 import static com.android.launcher3.LauncherState.NORMAL;
@@ -23,6 +26,7 @@ import static com.android.launcher3.views.FloatingIconView.SHAPE_PROGRESS_DURATI
 import static com.android.quickstep.util.FloatingIconViewHelper.getFloatingIconView;
 
 import android.animation.AnimatorSet;
+import android.app.ActivityManager.RunningTaskInfo;
 import android.content.Context;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -116,6 +120,26 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
             };
         }
 
+        Rect islandTarget = getMediaIslandHomeTarget(
+                runningTaskTarget, targetTaskView, appCanEnterPip, isTargetTranslucent);
+        if (islandTarget != null) {
+            mHandOffAnimationToHome = false;
+            mContainer.getRootView().setForceHideBackArrow(true);
+            return new LauncherHomeAnimationFactory() {
+                @NonNull
+                @Override
+                public RectF getWindowTargetRect() {
+                    return new RectF(islandTarget);
+                }
+
+                @Override
+                protected float getWindowAlpha(float progress) {
+                    // Keep the window visible on its path to the status bar.
+                    return 1f - Math.min(1f, Math.max(0f, (progress - 0.7f) / 0.3f));
+                }
+            };
+        }
+
         TaskView sourceTaskView = mRecentsView == null && targetTaskView == null
                 ? null
                 : targetTaskView == null
@@ -147,6 +171,28 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
                     isTargetTranslucent, runningTaskTarget);
         }
         return createIconHomeAnimationFactory(workspaceView, targetTaskView);
+    }
+
+    @Nullable
+    private Rect getMediaIslandHomeTarget(@Nullable RemoteAnimationTarget runningTaskTarget,
+            @Nullable TaskView targetTaskView, boolean appCanEnterPip, boolean isTargetTranslucent) {
+        if (mIsSwipeForSplit || targetTaskView != null || appCanEnterPip || isTargetTranslucent
+                || runningTaskTarget == null || runningTaskTarget.rotationChange != 0
+                || runningTaskTarget.leash == null || !runningTaskTarget.leash.isValid()
+                || mContainer.getDisplayId() != DEFAULT_DISPLAY || mContainer.getDisplay() == null) {
+            return null;
+        }
+
+        RunningTaskInfo task = runningTaskTarget.taskInfo;
+        if (task == null || task.topActivity == null
+                || task.displayId != DEFAULT_DISPLAY
+                || task.getWindowingMode() != WINDOWING_MODE_FULLSCREEN) {
+            return null;
+        }
+
+        Rect bounds = SystemUiProxy.INSTANCE.get(mContainer).requestDynamicIslandHomeTarget(
+                task.topActivity.getPackageName(), task.userId, mContainer.getDisplay().getRotation());
+        return bounds != null && !bounds.isEmpty() ? bounds : null;
     }
 
     private HomeAnimationFactory createIconHomeAnimationFactory(
