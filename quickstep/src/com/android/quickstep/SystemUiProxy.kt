@@ -418,6 +418,15 @@ constructor(
             systemUiProxy?.onOverviewShown(displayId)
         }
 
+    /** The regular home target is used if SystemUI has no matching media island. */
+    fun requestDynamicIslandHomeTarget(packageName: String, userId: Int, rotation: Int): Rect? =
+        try {
+            systemUiProxy?.requestDynamicIslandHomeTarget(packageName, userId, rotation)
+        } catch (e: RemoteException) {
+            Log.d(TAG, "Dynamic Island home target unavailable", e)
+            null
+        }
+
     fun onOverviewHidden(displayId: Int, tag: String = TAG) =
         executeWithErrorLog({ "Failed call onOverviewHidden in displayId=$displayId" }, tag = tag) {
             systemUiProxy?.onOverviewHidden(displayId)
